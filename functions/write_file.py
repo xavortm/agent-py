@@ -42,7 +42,7 @@ def write_file(working_directory, file_path, content) -> str:
         os.makedirs(os.path.dirname(absolute_file_path), exist_ok=True)
 
         # Writes to the file. To check what is and how to work with "with".
-        with open(file_path, "w") as file:
+        with open(absolute_file_path, "w") as file:
             file.write(content)
 
         return (
