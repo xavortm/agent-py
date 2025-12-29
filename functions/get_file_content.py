@@ -1,10 +1,26 @@
 import os
 
+from google.genai import types
+
 import consts
+
+schema_get_file_content = types.FunctionDeclaration(
+    name="get_file_content",
+    description="Reads the contents of a file if it's inside the working_directory (first param)",
+    parameters=types.Schema(
+        type=types.Type.OBJECT,
+        properties={
+            "file_path": types.Schema(
+                type=types.Type.STRING,
+                description="Path to the file to read.",
+            ),
+        },
+    ),
+)
 
 
 def get_file_content(working_directory, file_path) -> str:
-    content = ''
+    content = ""
 
     try:
         working_dir = os.path.abspath(working_directory)
