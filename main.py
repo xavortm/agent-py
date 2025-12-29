@@ -23,39 +23,78 @@ parser.add_argument("--verbose", action="store_true", help="Enable verbose outpu
 args = parser.parse_args()
 messages = [types.Content(role="user", parts=[types.Part(text=args.user_prompt)])]
 
-# The final part where we test if it works:
-response = client.models.generate_content(
-    model="gemini-2.5-flash",
-    contents=messages,
-    config=types.GenerateContentConfig(
-        tools=[available_functions], system_instruction=system_prompt
-    ),
-)
 
-if not response.usage_metadata:
-    raise RuntimeError("No usage metadata found")
+def agent() -> bool:
 
-if args.verbose:
-    print(f"User prompt: {args.user_prompt}")
-    print(f"Prompt tokens: {response.usage_metadata.prompt_token_count}")
-    print(f"Response tokens: {response.usage_metadata.candidates_token_count}")
+    # The final part where we test if it works:
+    response = client.models.generate_content(
+        model="gemini-2.5-flash",
+        contents=messages,
+        config=types.GenerateContentConfig(
+            tools=[available_functions], system_instruction=system_prompt
+        ),
+    )
 
-function_results = []
+    # This bit caries over the history of our agent run.
+    if response.candidates:
+        for candidate in response.candidates:
+            messages.append(candidate.content)
 
-if response.function_calls:
-    for function_call in response.function_calls:
-        function_call_result = call_function(function_call)
+    if not response.usage_metadata:
+        raise RuntimeError("No usage metadata found")
 
-        if (
-            not function_call_result.parts
-            or not function_call_result.parts[0].function_response
-            or not function_call_result.parts[0].function_response.response
-        ):
-            raise Exception("Function call did not return any result")
+    if args.verbose:
+        print(f"User prompt: {args.user_prompt}")
+        print(f"Prompt tokens: {response.usage_metadata.prompt_token_count}")
+        print(f"Response tokens: {response.usage_metadata.candidates_token_count}")
 
-        function_results.append(function_call_result.parts[0])
+    function_responses = []
 
-        if args.verbose:
-            print(f"-> {function_call_result.parts[0].function_response.response}")
-else:
-    print(response.text)
+    if response.function_calls:
+        for function_call in response.function_calls:
+            function_call_result = call_function(function_call)
+
+            if (
+                not function_call_result.parts
+                or not function_call_result.parts[0].function_response
+                or not function_call_result.parts[0].function_response.response
+            ):
+                raise Exception("Function call did not return any result")
+
+            function_responses.append(function_call_result.parts[0])
+
+            if args.verbose:
+                print(f"-> {function_call_result.parts[0].function_response.response}")
+
+            # Not sure if this is correct. Goal - save each function call result.
+            messages.append(
+                types.Content(
+                    role="user",
+                    parts=function_responses,
+                )
+            )
+    else:
+        print(response.text)
+        return True
+
+    return False
+
+
+def main():
+    call_limit: int = 20
+
+    for iterations in range(call_limit):
+        no_more_calls = agent()
+
+        if no_more_calls:
+            break
+
+        if iterations == call_limit - 1:
+            print(
+                f"The agent couldn't complete it's task in the allocated call limit ({call_limit})."
+            )
+            exit(0)
+
+
+if __name__ == "__main__":
+    main()
